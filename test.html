@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="he">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>מתכונים - משפחת לזרוביץ'</title>
+
+    <style>
+* {
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+html, body {
+    margin: 0;
+    height: 100%;
+}
+
+body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    background-image: url(img1.jpg);
+    background-size: cover;
+    background-repeat: no-repeat;
+    padding-top: 30px;
+    gap: 15px;
+}
+
+/* רקע מטושטש */
+#bg-blur {
+    position: fixed;
+    inset: 0;
+    background-image: url(img1.jpg);
+    background-size: cover;
+    background-position: center;
+    filter: blur(6px);
+    z-index: -1;
+}
+
+/* כותרת */
+h1 {
+    font-size: 50px;
+    color: aqua;
+    margin: 0;
+}
+
+/* טקסט */
+p {
+    font-size: 28px;
+    color: rgb(178, 221, 21);
+    margin: 0;
+}
+
+/* שורת חיפוש */
+.search-box {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+/* פלט */
+#output {
+    font-size: 24px;
+    color: white;
+    background: rgba(0,0,0,0.45);
+    padding: 10px;
+    border-radius: 6px;
+    min-height: 40px;
+    min-width: 300px;
+    text-align: right;
+    white-space: pre-wrap;
+}
+
+/* כפתורים */
+button {
+    padding: 10px 16px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-size: 16px;
+}
+
+#recipe_btn {
+    background-color: darkorange;
+}
+
+#add_recipe_btn {
+    background-color: bisque;
+}
+
+#add_recipe_btn_1 {
+    background-color: darkkhaki;
+}
+
+button:hover {
+    opacity: 0.95;
+}
+
+/* הקלטים */
+input[type="text"], input[type="file"] {
+    padding: 10px;
+    border-radius: 6px;
+    border: none;
+    outline: none;
+    font-size: 14px;
+    text-align: right;
+}
+
+#add_recipe_input,
+#add_name_of_recipe_input,
+#add_file_of_recipe_input {
+    background-color: navy;
+    color: rgb(255, 104, 104);
+    height: 32px;
+}
+
+/* רוחב לשדות */
+#add_recipe_input { width: 200px; }
+#add_name_of_recipe_input { width: 150px; }
+#add_file_of_recipe_input { width: 220px; }
+
+/* אזור ההוספה */
+.add-area {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+/* טקסטים */
+#add_recipe_p,
+#add_name_of_recipe_p,
+#add_file_of_recipe_p {
+    font-size: 18px;
+    color: white;
+    margin: 0;
+}
+#export_btn{
+    background-color: lightblue;
+}
+#import_btn{
+    background-color: lightgreen;
+}
+    </style>
+</head>
+
+<body>
+    <div id="bg-blur"></div>
+
+    <h1>מתכונים</h1>
+
+    <p>כתבו את שם המתכון שאתם רוצים</p>
+
+    <div class="search-box">
+        <button id="recipe_btn">הצג מתכון</button>
+        <input type="text" id="recipe_input" placeholder="הכנס שם של מתכון" />
+    </div>
+
+    <div id="output"></div>
+
+    <button id="add_recipe_btn">לחץ כדי להוסיף מתכון</button>
+    <button id="export_btn">ייצוא מתכונים</button>
+    <button id="import_btn">ייבוא מתכונים</button>
+    <input type="file" id="import_input" accept=".json" style="display:none;">
+
+    <div class="add-area" style="width: 100%; max-width: 560px;">
+        <p id="add_name_of_recipe_p" style="display:none;">:כתוב את השם של המתכון שברצונך להוסיף</p>
+        <input type="text" id="add_name_of_recipe_input" style="display:none;" placeholder="שם המתכון" />
+
+        <p id="add_recipe_p" style="display:none;">:הוסף מתכון/קישור למתכון</p>
+        <input type="text" id="add_recipe_input" style="display:none;" placeholder="המתכון או קישור" />
+
+        <p id="add_file_of_recipe_p" style="display:none;">:הוסיפו קובץ שיש בו מתכון (txt)</p>
+        <input type="file" id="add_file_of_recipe_input" style="display:none;" accept=".txt" />
+    </div>
+
+    <button id="add_recipe_btn_1" style="display:none;">הוסף</button>
+
+<script>
+/* ---------------------------------------
+   מערכת מתכונים עם LocalStorage + תמיכה בקבצי txt
+   --------------------------------------- */
+
+/* טעינת מתכונים קיימים */
+let recipes = {};
+const stored = localStorage.getItem("recipes");
+if (stored) {
+    try { recipes = JSON.parse(stored); }
+    catch { recipes = {}; }
+}
+
+/* הצגת טקסט או קישור */
+function formatOutput(text) {
+    if (!text) return "";
+    let t = String(text);
+
+    if ((t.includes(".") && !t.includes(" ")) || t.startsWith("http")) {
+        if (!t.startsWith("http")) t = "https://" + t;
+        return `<a href="${t}" target="_blank">${t}</a>`;
+    }
+    return `<div>${escapeHtml(t)}</div>`;
+}
+
+function escapeHtml(x) {
+    return x.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;").replaceAll('"',"&quot;");
+}
+
+function printOutput(text) {
+    document.getElementById("output").innerHTML = formatOutput(text);
+}
+
+/* Enter לחיפוש */
+document.getElementById("recipe_input").addEventListener("keydown", e=>{
+    if (e.key === "Enter") {
+        document.getElementById("recipe_btn").click();
+        document.getElementById("recipe_input").value = ""; // ניקוי רק אחרי Enter
+    }
+});
+
+
+/* הצגת מתכון */
+document.getElementById("recipe_btn").addEventListener("click", function(){
+    const name = document.getElementById("recipe_input").value.trim();
+    if (!name) return printOutput("אנא הכניסו שם של מתכון");
+    if (name==="רשימת מתכונים"){
+        printRecipeNames();
+    return;
+    }
+    if (!(name in recipes)) {
+        printOutput("אין מתכון כזה, אפשר להוסיף למטה 👇");
+        return;
+    }
+
+    const content = recipes[name];
+    if (typeof content === "object" && content.type==="file") {
+        printOutput(content.data);
+    } else {
+        printOutput(content);
+    }
+});
+
+/* הצגת אזור הוספה */
+const items = [
+    "add_name_of_recipe_input",
+    "add_name_of_recipe_p",
+    "add_recipe_input",
+    "add_recipe_p",
+    "add_file_of_recipe_input",
+    "add_file_of_recipe_p",
+    "add_recipe_btn_1"
+];
+
+let shown = false;
+document.getElementById("add_recipe_btn").addEventListener("click", ()=>{
+    shown = !shown;
+    items.forEach(id=>document.getElementById(id).style.display = shown?"block":"none");
+});
+
+/* קריאת קובץ ושמירה */
+function saveFileRecipe(file, recipeName) {
+    const reader = new FileReader();
+    reader.onload = event => {
+        recipes[recipeName] = { type:"file", data:event.target.result };
+        localStorage.setItem("recipes", JSON.stringify(recipes));
+        finishRecipeAdd("הקובץ נשמר!");
+    };
+    reader.readAsText(file, "UTF-8");
+}
+
+/* פונקציה שמבצעת החבאה אחרי שמירה */
+function finishRecipeAdd(msg) {
+    printOutput(msg);
+
+    document.getElementById("add_name_of_recipe_input").value = "";
+    document.getElementById("add_recipe_input").value = "";
+    document.getElementById("add_file_of_recipe_input").value = "";
+
+    shown = false;
+    items.forEach(id => document.getElementById(id).style.display = "none");
+}
+
+/* כפתור הוסף — כולל תמיכה בקובץ */
+document.getElementById("add_recipe_btn_1").addEventListener("click", addRecipe);
+
+/* הוספת Enter בתוך שדות ההוספה — מפעיל הוספה */
+["add_name_of_recipe_input","add_recipe_input"].forEach(id=>{
+    document.getElementById(id).addEventListener("keydown", e=>{
+        if (e.key==="Enter") addRecipe();
+    });
+});
+
+/* הפונקציה הראשית להוספה */
+function addRecipe() {
+    const name = document.getElementById("add_name_of_recipe_input").value.trim();
+    const text = document.getElementById("add_recipe_input").value.trim();
+    const fileInput = document.getElementById("add_file_of_recipe_input");
+
+    if (!name) return printOutput("אנא הכנס שם למתכון");
+
+    if (fileInput.files.length > 0) {
+        return saveFileRecipe(fileInput.files[0], name);
+    }
+
+    if (!text) return printOutput("אנא הכנס טקסט או העלה קובץ");
+
+    recipes[name] = text;
+    localStorage.setItem("recipes", JSON.stringify(recipes));
+    finishRecipeAdd("המתכון נשמר!");
+}
+/* ---------------------------------------
+    ייבוא / ייצוא מתכונים
+---------------------------------------- */
+
+/* ייצוא מתכונים כקובץ JSON */
+document.getElementById("export_btn").addEventListener("click", function() {
+    const data = JSON.stringify(recipes, null, 2);
+    const blob = new Blob([data], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "recipes.json";
+    a.click();
+
+    URL.revokeObjectURL(url);
+    printOutput("קובץ המתכונים נוצר בהצלחה!");
+});
+
+/* ייבוא מתכונים ממחשב המשתמש */
+document.getElementById("import_btn").addEventListener("click", function () {
+    document.getElementById("import_input").click();
+});
+
+document.getElementById("import_input").addEventListener("change", function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(event) {
+        try {
+            const imported = JSON.parse(event.target.result);
+
+            // איחוד עם מתכונים קיימים
+            recipes = { ...recipes, ...imported };
+            localStorage.setItem("recipes", JSON.stringify(recipes));
+
+            printOutput("המתכונים נטענו בהצלחה!");
+        } catch (err) {
+            printOutput("קובץ לא תקין ❌");
+        }
+    };
+
+    reader.readAsText(file);
+});
+
+function printRecipeNames() {
+    const out = document.getElementById("output");
+    const stored = localStorage.getItem("recipes");
+    if (!stored) {
+        out.innerHTML = "אין מתכונים שמורים";
+        return;
+    }
+
+    try {
+        const recipes = JSON.parse(stored);
+        const keys = Object.keys(recipes);
+        if (keys.length === 0) {
+            out.innerHTML = "אין מתכונים שמורים";
+            return;
+        }
+
+        let html = "<strong>שמות המתכונים:</strong><br>";
+        keys.forEach(key => html += escapeHtml(key) + "<br>");
+        out.innerHTML = html;
+    } catch (e) {
+        out.innerHTML = "קובץ ה-LocalStorage לא תקין";
+    }
+}
+
+</script>
+
+</body>
+</html>
